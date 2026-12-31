@@ -81,7 +81,7 @@ aside { padding: 14px; overflow-y: auto; }
       <label>Speaking language
         <select id="lang"><option value="ar-EG">العربية (مصر)</option><option value="en-US">English</option></select>
       </label>
-      <label><input type="checkbox" id="aloud"> Read replies aloud</label>
+      <label><input type="checkbox" id="aloud"> Read typed replies aloud too</label>
       <span id="status" role="status"></span>
     </div>
   </main>
@@ -129,17 +129,43 @@ function showTrace(steps, seconds) {
   const side = $("trace").parentElement; side.scrollTop = side.scrollHeight;
 }
 
-function speak(text) {
-  if (!$("aloud").checked || !("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const say = new SpeechSynthesisUtterance(text);
-  say.lang = /[\u0600-\u06FF]/.test(text) ? "ar-EG" : "en-US";
-  speechSynthesis.speak(say);
+// Spoken replies: a natural voice from the server, or the browser's own voice if that fails.
+const player = new Audio();
+let speaking = 0;  // goes up whenever a newer reply or recording should silence the current one
+
+function silence() {
+  speaking++; player.pause();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 
-async function send(text) {
+async function speak(data) {
+  silence();
+  const mine = speaking;
+  $("status").textContent = "Preparing the voice…";
+  try {
+    const res = await fetch("/api/speak", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: data.reply, agent: data.agent, ticket: data.speech_ticket})});
+    if (!res.ok) throw new Error();
+    const url = URL.createObjectURL(await res.blob());
+    if (mine !== speaking) return URL.revokeObjectURL(url);
+    player.onended = () => URL.revokeObjectURL(url);
+    player.src = url;
+    await player.play();
+    $("status").textContent = "";
+  } catch {
+    if (mine !== speaking) return;
+    $("status").textContent = "Using this device's voice.";
+    if (!("speechSynthesis" in window)) return;
+    const say = new SpeechSynthesisUtterance(data.reply);
+    say.lang = /[\u0600-\u06FF]/.test(data.reply) ? "ar-EG" : "en-US";
+    speechSynthesis.speak(say);
+  }
+}
+
+async function send(text, spoken = false) {
   text = text.trim();
   if (!text || busy) return;
+  silence();
+  let answer = null;
   busy = true; $("send").disabled = true; $("text").value = ""; $("samples").hidden = true;
   $("samples").style.display = "none";
   add("me", text); $("status").textContent = "Thinking…";
@@ -151,13 +177,15 @@ async function send(text) {
     document.querySelectorAll(".agent").forEach(a => a.classList.toggle("on", a.dataset.agent === data.agent));
     add("bot", data.reply, data.agent, data.agent_label);
     showTrace(data.trace, data.seconds);
-    speak(data.reply);
+    if (spoken || $("aloud").checked) answer = data;
   } catch (error) {
     add("bot", error instanceof TypeError ? "Can't reach the server. Check your connection and try again." : error.message);
     $("text").value = text;
   } finally {
-    busy = false; $("send").disabled = false; $("status").textContent = ""; $("text").focus();
+    busy = false; $("send").disabled = false; $("status").textContent = "";
+    if (!spoken) $("text").focus();
   }
+  if (answer) speak(answer);
 }
 
 $("form").addEventListener("submit", e => { e.preventDefault(); send($("text").value); });
@@ -168,6 +196,7 @@ for (const s of SAMPLES) {
 
 // Voice input: record, convert to a small WAV file, and let the server turn it into text.
 const MAX_SECONDS = 25;
+const SILENT = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
 let recorder = null, stopTimer = null;
 
 function micButton(on) {
@@ -207,7 +236,7 @@ async function understand(blob) {
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "I couldn't process that. Please try again.");
     if (!data.text) throw new Error("I didn't hear any words. Please try again.");
     $("status").textContent = "";
-    await send(data.text);
+    await send(data.text, true);
   } catch (error) {
     $("status").textContent = error.name === "EncodingError" ? "I couldn't read that recording. Please try again." : error instanceof TypeError ? "Can't reach the server. Please try again." : error.message;
   } finally { $("mic").disabled = false; }
@@ -219,7 +248,8 @@ if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
   $("mic").onclick = async () => {
     if (recorder) return recorder.stop();
     if (busy) return;
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    silence();
+    player.src = SILENT; player.play().catch(() => {});  // lets phones play the reply later
     $("mic").disabled = true;
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }

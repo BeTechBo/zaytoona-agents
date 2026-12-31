@@ -1,7 +1,14 @@
+import base64
+import io
+import json
+import wave
+
+import httpx
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.retrieval import KnowledgeBase, normalize
+from app.speech import GeminiSpeech, _wav
 from app.store import PostgresStore
 from evals.run_retrieval import CASES, score
 
@@ -129,8 +136,44 @@ def test_bad_recordings_are_refused():
 def test_recordings_count_towards_the_limit(monkeypatch):
     monkeypatch.setenv("MAX_PER_MINUTE", "1")
     client = TestClient(create_app(ListeningLLM()))
-    assert client.post("/api/transcribe", content=WAV).status_code == 200
-    assert client.post("/api/chat", json={"message": "hi"}).status_code == 429
+    assert [client.post("/api/transcribe", content=WAV).status_code for _ in range(2)] == [200, 429]
+
+
+class FakeSpeech:
+    def speak(self, text, agent):
+        return f"{agent} says {text}".encode()
+
+
+def test_only_the_agents_own_replies_are_read_aloud():
+    client = TestClient(create_app(EchoLLM(), speech=FakeSpeech()))
+    reply = client.post("/api/chat", json={"message": "hi"}).json()
+    body = {"text": reply["reply"], "agent": reply["agent"], "ticket": reply["speech_ticket"]}
+    good = client.post("/api/speak", json=body)
+    assert good.headers["content-type"] == "audio/wav" and good.content == b"reception says 1: hi"
+    assert client.post("/api/speak", json={**body, "text": "something else"}).status_code == 403
+    assert client.post("/api/speak", json={**body, "agent": "advisor"}).status_code == 403
+
+
+def test_speech_request_and_both_audio_formats(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    seen = []
+
+    def google(request):
+        seen.append((request.url.path, request.headers["x-goog-api-key"], json.loads(request.content)))
+        if "lite" in request.url.path:
+            return httpx.Response(404, text="unknown model")
+        part = {"mimeType": "audio/L16;rate=16000", "data": base64.b64encode(b"\x00\x01" * 1600).decode()}
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": part}]}}]})
+
+    audio = GeminiSpeech(httpx.Client(transport=httpx.MockTransport(google))).speak("أهلاً", "advisor")
+    with wave.open(io.BytesIO(audio)) as file:
+        assert (file.getframerate(), file.getnframes()) == (16000, 1600)
+    assert [path.split("/")[-1] for path, _, _ in seen] == [
+        "gemini-3.8-flash-lite-tts:generateContent", "gemini-3.8-flash-tts:generateContent"
+    ]
+    assert seen[0][2]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"] == "Charon"
+    ready = {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(WAV).decode()}}
+    assert _wav({"candidates": [{"content": {"parts": [ready]}}]}) == WAV
 
 
 def test_arabic_spelling_variants_match():

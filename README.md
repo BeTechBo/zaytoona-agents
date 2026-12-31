@@ -30,6 +30,7 @@ A handoff is a tool call. When an agent calls `transfer_to_registration`, the ne
 - **Important rules are in code, not in prompts.** The model can't book a class until the customer has sent another message after seeing the details. It also can't use another agent's tools.
 - **The last seat goes to one person.** Bookings for the same class take turns inside a database transaction. A test sends 20 confirmations for one seat at the same moment, ten times.
 - **Built for serverless.** Every message may reach a different copy of the app, so chats, bookings and limits are kept in PostgreSQL. If the database can't be reached, the app uses its own memory for a minute and then tries again.
+- **Each agent has its own voice.** Speak to the page and it answers aloud, so you can hear a handoff. The speech address accepts only text that our agents wrote, so nobody can use it for anything else.
 - **Little personal data.** The agents ask only for a first name. Chats and bookings are deleted after 24 hours of inactivity, and visitor addresses are scrambled before they are counted.
 - **No agent framework.** The loop is short enough to read in one sitting: see `app/agents.py`.
 - **Simple search first.** The knowledge base is small, so search matches short letter sequences, in plain Python, and needs no embedding model. Matching whole words, and combining the two, did no better on the test questions.
@@ -93,6 +94,6 @@ The `Dockerfile` runs the same app on any host that accepts containers.
 
 - The timetable is a file, so changing classes needs a new deployment.
 - For voice input, the page records up to 25 seconds and the AI model writes it down. It's one turn at a time, not a live call.
-- Replies are read aloud by the browser, so the Arabic voice depends on the visitor's device.
+- Spoken replies need a Gemini key and count towards its limits. When the speech model doesn't answer, the browser's own voice is used.
 - Messages and recordings go to the AI provider, which may keep them. The page asks visitors not to enter personal details.
 - The 20 test scenarios check key facts and actions. They don't judge how natural the Arabic sounds.

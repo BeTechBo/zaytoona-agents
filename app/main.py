@@ -5,14 +5,16 @@ import logging
 import os
 import time
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from .agents import OpenAICompatibleLLM, Orchestrator, Session
+from .speech import GeminiSpeech
 from .store import ChatBusy, MemoryStore, PostgresStore
 from .tools import Center
 
@@ -26,6 +28,12 @@ LANGUAGES = {"ar": "Egyptian Arabic", "en": "English"}
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=500)
     session_id: str | None = Field(default=None, max_length=64)
+
+
+class SpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+    agent: Literal["reception", "advisor", "registration"]
+    ticket: str = Field(max_length=64)
 
 
 class Stores:
@@ -59,19 +67,27 @@ def visitor(request: Request) -> str:
     return hmac.new(secret, f"{day}:{address}".encode(), hashlib.sha256).hexdigest()[:20]
 
 
-def check_limits(store, who: str) -> None:
-    """Caps on use, so that strangers cannot run up the API bill."""
+def speech_ticket(text: str, agent: str) -> str:
+    """Proves that a reply came from our agents, so /api/speak can't be used to read out anything else."""
+    secret = os.getenv("CRON_SECRET", "") + os.getenv("LLM_API_KEY", "")
+    return hmac.new(secret.encode(), f"{agent}:{text}".encode(), hashlib.sha256).hexdigest()
+
+
+def check_limits(store, who: str, kind: str = "chat") -> None:
+    """Caps on use, so that strangers cannot run up the API bill. Chat, listening and speaking count separately."""
     minute, day = int(time.time() // 60), time.strftime("%Y-%m-%d", time.gmtime())
-    if store.count(f"minute:{who}:{minute}", 60) > int(os.getenv("MAX_PER_MINUTE", "10")):
+    if store.count(f"minute:{kind}:{who}:{minute}", 60) > int(os.getenv("MAX_PER_MINUTE", "10")):
         raise HTTPException(429, "Too many messages. Please wait a minute.")
-    if store.count(f"day:{day}", 86400) > int(os.getenv("MAX_PER_DAY", "300")):
+    if store.count(f"day:{kind}:{day}", 86400) > int(os.getenv("MAX_PER_DAY", "300")):
         raise HTTPException(429, "The demo has reached today's limit. Please come back tomorrow.")
 
 
-def create_app(llm=None, database=None) -> FastAPI:
+def create_app(llm=None, database=None, speech=None) -> FastAPI:
     app = FastAPI(title="Zaytoona agents")
     if llm is None and os.getenv("LLM_API_KEY"):
         llm = OpenAICompatibleLLM()
+        if speech is None and "googleapis.com" in str(llm.client.base_url):
+            speech = GeminiSpeech()
     if database is None and os.getenv("DATABASE_URL"):
         database = PostgresStore(os.environ["DATABASE_URL"])
     stores = Stores(database)
@@ -126,7 +142,12 @@ def create_app(llm=None, database=None) -> FastAPI:
             except Exception:
                 log.exception("Could not unlock the chat")
             raise HTTPException(502, "The AI service did not answer. Please try again.") from error
-        return {"session_id": chat_id, "seconds": round(time.perf_counter() - started, 2), **result}
+        return {
+            "session_id": chat_id,
+            "seconds": round(time.perf_counter() - started, 2),
+            "speech_ticket": speech_ticket(result["reply"], result["agent"]),
+            **result,
+        }
 
     @app.post("/api/transcribe")
     async def transcribe(request: Request, lang: str = "ar"):
@@ -141,13 +162,28 @@ def create_app(llm=None, database=None) -> FastAPI:
         if audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
             raise HTTPException(422, "The recording could not be read.")
         who = visitor(request)
-        await run_in_threadpool(stores.run, lambda store: check_limits(store, who))
+        await run_in_threadpool(stores.run, lambda store: check_limits(store, who, "listen"))
         try:
             text = await run_in_threadpool(llm.transcribe, audio, LANGUAGES.get(lang, LANGUAGES["ar"]))
         except Exception as error:
             log.exception("Transcription failed")
             raise HTTPException(502, "The AI service could not listen right now. Please type instead.") from error
         return {"text": text[:500]}
+
+    @app.post("/api/speak")
+    def speak(body: SpeakRequest, request: Request):
+        """Read one of the agents' own replies aloud. The page uses the browser's voice if this fails."""
+        if not hmac.compare_digest(body.ticket.encode(), speech_ticket(body.text, body.agent).encode()):
+            raise HTTPException(403, "Only the agents' replies can be read aloud.")
+        if speech is None:
+            raise HTTPException(503, "No speech model is set.")
+        who = visitor(request)
+        stores.run(lambda store: check_limits(store, who, "speak"))
+        try:
+            return Response(speech.speak(body.text, body.agent), media_type="audio/wav")
+        except Exception as error:
+            log.exception("Speech failed")
+            raise HTTPException(502, "The speech service did not answer.") from error
 
     return app
 
