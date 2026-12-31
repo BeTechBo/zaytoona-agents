@@ -106,6 +106,33 @@ def test_cron_job_fails_loudly_when_the_database_is_down(monkeypatch):
     assert client.get("/api/cleanup", headers={"Authorization": "Bearer s3cret-value-for-tests"}).status_code == 503
 
 
+WAV = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 100
+
+
+class ListeningLLM(EchoLLM):
+    def transcribe(self, wav, language):
+        return f"{language}, {len(wav)} bytes"
+
+
+def test_speech_to_text():
+    client = TestClient(create_app(ListeningLLM()))
+    assert client.post("/api/transcribe?lang=en", content=WAV).json() == {"text": f"English, {len(WAV)} bytes"}
+    assert client.post("/api/transcribe?lang=ar", content=WAV).json()["text"].startswith("Egyptian Arabic")
+
+
+def test_bad_recordings_are_refused():
+    client = TestClient(create_app(ListeningLLM()))
+    assert client.post("/api/transcribe", content=b"not audio").status_code == 422
+    assert client.post("/api/transcribe", content=WAV + b"0" * 1_000_000).status_code == 413
+
+
+def test_recordings_count_towards_the_limit(monkeypatch):
+    monkeypatch.setenv("MAX_PER_MINUTE", "1")
+    client = TestClient(create_app(ListeningLLM()))
+    assert client.post("/api/transcribe", content=WAV).status_code == 200
+    assert client.post("/api/chat", json={"message": "hi"}).status_code == 429
+
+
 def test_arabic_spelling_variants_match():
     assert normalize("الأيلتس") == normalize("الايلتس")
     assert normalize("٢٤٠٠") == normalize("2,400")

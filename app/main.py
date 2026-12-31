@@ -8,6 +8,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -18,6 +19,8 @@ from .tools import Center
 log = logging.getLogger("zaytoona")
 STATIC = Path(__file__).parent / "static"
 RETRY_DATABASE_AFTER = 60  # seconds
+MAX_AUDIO = 1_000_000  # bytes, about 30 seconds of the audio the page sends
+LANGUAGES = {"ar": "Egyptian Arabic", "en": "English"}
 
 
 class ChatRequest(BaseModel):
@@ -124,6 +127,27 @@ def create_app(llm=None, database=None) -> FastAPI:
                 log.exception("Could not unlock the chat")
             raise HTTPException(502, "The AI service did not answer. Please try again.") from error
         return {"session_id": chat_id, "seconds": round(time.perf_counter() - started, 2), **result}
+
+    @app.post("/api/transcribe")
+    async def transcribe(request: Request, lang: str = "ar"):
+        """Speech to text. The recording is sent to the AI provider and not saved here."""
+        if llm is None:
+            raise HTTPException(503, "The demo has no API key yet. Set LLM_API_KEY and restart.")
+        audio = b""
+        async for part in request.stream():
+            audio += part
+            if len(audio) > MAX_AUDIO:
+                raise HTTPException(413, "That recording is too long. Please keep it under 25 seconds.")
+        if audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+            raise HTTPException(422, "The recording could not be read.")
+        who = visitor(request)
+        await run_in_threadpool(stores.run, lambda store: check_limits(store, who))
+        try:
+            text = await run_in_threadpool(llm.transcribe, audio, LANGUAGES.get(lang, LANGUAGES["ar"]))
+        except Exception as error:
+            log.exception("Transcription failed")
+            raise HTTPException(502, "The AI service could not listen right now. Please type instead.") from error
+        return {"text": text[:500]}
 
     return app
 

@@ -92,6 +92,7 @@ The `Dockerfile` runs the same app on any host that accepts containers.
 ## Limits
 
 - The timetable is a file, so changing classes needs a new deployment.
-- Voice uses the browser's own speech features. They work best in Chrome, and the Arabic voice depends on the device.
-- Messages go to the AI provider, which may keep them. The page asks visitors not to enter personal details.
+- For voice input, the page records up to 25 seconds and the AI model writes it down. It's one turn at a time, not a live call.
+- Replies are read aloud by the browser, so the Arabic voice depends on the visitor's device.
+- Messages and recordings go to the AI provider, which may keep them. The page asks visitors not to enter personal details.
 - The 20 test scenarios check key facts and actions. They don't judge how natural the Arabic sounds.
