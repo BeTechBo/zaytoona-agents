@@ -151,3 +151,29 @@ def test_trimmed_history_starts_with_a_customer_message():
         history += [{"role": "user", "content": str(i)}, call("find_classes"), {"role": "tool"}, say("ok")]
     short = _trim(history)
     assert len(short) <= MAX_HISTORY and short[0]["role"] == "user"
+
+
+@pytest.mark.parametrize(
+    ("messages", "language"),
+    [
+        (["When are the IELTS classes?"], "English"),
+        (["مواعيد الأيلتس إيه؟"], "Arabic"),
+        (["عايز أحجز IELTS online"], "Arabic"),
+        (["عايز أحجز حصة", "Ali"], "Arabic"),  # a bare name does not switch the language
+        (["Book me a class", "Ali"], "English"),
+        (["عايز أحجز حصة", "Actually, can we speak English?"], "English"),
+    ],
+)
+def test_reply_language_is_decided_in_code(messages, language):
+    llm = ScriptedLLM(*[say("ok") for _ in messages])
+    session = Session()
+    for text in messages:
+        Orchestrator(llm).reply(session, text)
+    assert f"The customer is writing in {language}." in llm.seen[-1]["system"]
+
+
+def test_names_for_the_page_are_not_sent_to_the_model():
+    llm = ScriptedLLM(call("transfer_to_registration"), call("find_classes", course="ielts"), say("Two classes."))
+    session = Session()
+    Orchestrator(llm).reply(session, "When are the IELTS classes?")
+    assert "name_ar" not in json.dumps(session.history)
