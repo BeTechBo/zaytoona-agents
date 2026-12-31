@@ -3,275 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='16' cy='18' rx='9' ry='12' fill='%234d6b1f'/%3E%3C/svg%3E">
-<title>Zaytoona: three AI agents, one conversation</title>
-<style>
-:root {
-  --bg: #eef1ec; --panel: #ffffff; --ink: #1d2a22; --soft: #5b6a60; --line: #d3dbd2;
-  --reception: #2f6f9f; --advisor: #4d6b1f; --registration: #8a3f6b; --me: #1d2a22;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #131a16; --panel: #1b241f; --ink: #e9efe9; --soft: #9fb0a4; --line: #2f3c34;
-    --reception: #7db7e0; --advisor: #a9c86b; --registration: #dd94bd; --me: #34443a;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", Tahoma, sans-serif; }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px; display: grid; gap: 16px; height: 100dvh; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 320px; }
-header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; justify-content: space-between; }
-h1 { font-size: 1.35rem; margin: 0; }
-h2 { font-size: 1rem; margin: 0 0 4px; }
-.note { color: var(--soft); font-size: .875rem; margin: 0; }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
-#team { display: flex; gap: 6px; padding: 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.agent { padding: 3px 11px; border-radius: 99px; border: 1px solid var(--line); font-size: .875rem; color: var(--soft); }
-.agent.on { color: var(--panel); background: var(--c); border-color: var(--c); font-weight: 600; }
-[data-agent=reception] { --c: var(--reception); } [data-agent=advisor] { --c: var(--advisor); } [data-agent=registration] { --c: var(--registration); }
-#log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.msg { max-width: 82%; white-space: pre-wrap; unicode-bidi: plaintext; overflow-wrap: anywhere; }
-.msg.bot { align-self: flex-start; }
-.msg.bot .text { background: color-mix(in srgb, var(--c, var(--soft)) 11%, var(--panel)); border-radius: 4px 14px 14px 14px; padding: 9px 13px; unicode-bidi: plaintext; }
-.msg.bot .who { font-size: .8rem; font-weight: 600; color: var(--c, var(--soft)); }
-.msg.me { align-self: flex-end; background: var(--me); color: #fff; border-radius: 14px 4px 14px 14px; padding: 9px 13px; }
-#samples { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
-button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 8px 12px; min-height: 42px; }
-button:hover:not(:disabled) { border-color: var(--soft); }
-button:disabled { opacity: .5; cursor: default; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--reception); outline-offset: 1px; }
-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
-input { flex: 1; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
-#send { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
-#mic[aria-pressed=true] { background: #b3261e; color: #fff; border-color: #b3261e; }
-.voice { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: .875rem; color: var(--soft); padding: 0 12px 12px; }
-.voice select { font: inherit; padding: 4px 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; }
-aside { padding: 14px; overflow-y: auto; }
-#trace { list-style: none; margin: 12px 0 0; padding: 0; }
-#trace li { padding: 7px 0 7px 12px; border-left: 3px solid var(--c, var(--line)); margin-bottom: 8px; font-size: .875rem; overflow-wrap: anywhere; }
-#trace .tool { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; }
-#trace .bad { color: #c0392b; }
-#trace .turn { border: 0; padding: 6px 0 0; color: var(--soft); font-weight: 600; }
-@media (max-width: 800px) {
-  .wrap { height: auto; grid-template: auto auto auto / minmax(0, 1fr); padding: 14px 10px; }
-  #log { min-height: 46dvh; max-height: 58dvh; }
-}
-</style>
+<title>Zaytoona front desk</title>
+<meta name="description" content="Three AI agents run the front desk of a made-up learning center, in Egyptian Arabic and English.">
+<meta name="theme-color" content="#0c3a9c">
+<link rel="alternate" hreflang="en" href="/">
+<link rel="alternate" hreflang="ar" href="/ar">
+<link rel="icon" href="/static/sign.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+<script type="module" src="/static/page.js"></script>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>Zaytoona: three AI agents, one conversation</h1>
-    <p class="note">Portfolio demo. The learning center is made up. Please don't enter personal details.</p>
-  </header>
+<header>
+  <h1 data-word="name">Zaytoona</h1>
+  <p data-word="about"></p>
+  <a id="switch" href="/ar">العربية</a>
+  <a href="https://github.com/BeTechBo/zaytoona-agents" data-word="code"></a>
+</header>
 
-  <main class="panel">
-    <div id="team" aria-label="Agents">
-      <span class="agent on" data-agent="reception">Reception</span>
-      <span class="agent" data-agent="advisor">Course advisor</span>
-      <span class="agent" data-agent="registration">Registration</span>
-    </div>
-    <div id="log" aria-live="polite"></div>
-    <div id="samples"></div>
-    <form id="form">
-      <button type="button" id="mic" aria-pressed="false">Speak</button>
-      <input id="text" dir="auto" maxlength="500" autocomplete="off" aria-label="Your message" placeholder="Type in Arabic or English">
-      <button id="send">Send</button>
-    </form>
-    <div class="voice">
-      <label>Speaking language
-        <select id="lang"><option value="ar-EG">العربية (مصر)</option><option value="en-US">English</option></select>
-      </label>
-      <label><input type="checkbox" id="aloud"> Read typed replies aloud too</label>
-      <span id="status" role="status"></span>
-    </div>
-  </main>
+<ul id="desks"></ul>
+<main id="log" aria-live="polite"></main>
 
-  <aside class="panel" aria-label="What the agents did">
-    <h2>What the agents did</h2>
-    <p class="note">Each search, booking step and handoff appears here.</p>
-    <ol id="trace"></ol>
-  </aside>
-</div>
-
-<script>
-const $ = id => document.getElementById(id);
-const SAMPLES = ["كورس بايثون بكام لابني؟", "عايز أحجز حصة تجريبية أيلتس", "Can I get a refund after two classes?", "What is free on Saturday?"];
-let session = null, busy = false, turn = 0;
-
-function add(kind, text, agent, label) {
-  const box = document.createElement("div");
-  box.className = "msg " + kind;
-  box.dir = "auto";
-  if (kind === "bot") {
-    if (agent) box.dataset.agent = agent;
-    const who = document.createElement("div"); who.className = "who"; who.dir = "ltr"; who.textContent = label || "Demo";
-    const body = document.createElement("div"); body.className = "text"; body.dir = "auto"; body.textContent = text;
-    box.append(who, body);
-  } else box.textContent = text;
-  $("log").append(box);
-  $("log").scrollTop = $("log").scrollHeight;
-}
-
-function showTrace(steps, seconds) {
-  const head = document.createElement("li");
-  head.className = "turn"; head.textContent = `Message ${++turn}, ${seconds} s`;
-  $("trace").append(head);
-  if (!steps.length) {
-    const li = document.createElement("li"); li.textContent = "Answered directly, no tools needed"; $("trace").append(li);
-  }
-  for (const s of steps) {
-    const li = document.createElement("li"); li.dataset.agent = s.agent;
-    const who = document.createElement("strong"); who.textContent = s.agent_label + " ";
-    const tool = document.createElement("span"); tool.className = "tool" + (s.ok ? "" : " bad"); tool.textContent = s.tool;
-    const detail = document.createElement("div"); detail.dir = "auto"; detail.textContent = (s.ok ? "" : "Blocked: ") + s.detail;
-    li.append(who, tool, detail); $("trace").append(li);
-  }
-  const side = $("trace").parentElement; side.scrollTop = side.scrollHeight;
-}
-
-// Spoken replies: a natural voice from the server, or the browser's own voice if that fails.
-const player = new Audio();
-let speaking = 0;  // goes up whenever a newer reply or recording should silence the current one
-
-function silence() {
-  speaking++; player.pause();
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
-}
-
-async function speak(data) {
-  silence();
-  const mine = speaking;
-  $("status").textContent = "Preparing the voice…";
-  try {
-    const res = await fetch("/api/speak", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: data.reply, agent: data.agent, ticket: data.speech_ticket})});
-    if (!res.ok) throw new Error();
-    const url = URL.createObjectURL(await res.blob());
-    if (mine !== speaking) return URL.revokeObjectURL(url);
-    player.onended = () => URL.revokeObjectURL(url);
-    player.src = url;
-    await player.play();
-    $("status").textContent = "";
-  } catch {
-    if (mine !== speaking) return;
-    $("status").textContent = "Using this device's voice.";
-    if (!("speechSynthesis" in window)) return;
-    const say = new SpeechSynthesisUtterance(data.reply);
-    say.lang = /[\u0600-\u06FF]/.test(data.reply) ? "ar-EG" : "en-US";
-    speechSynthesis.speak(say);
-  }
-}
-
-async function send(text, spoken = false) {
-  text = text.trim();
-  if (!text || busy) return;
-  silence();
-  let answer = null;
-  busy = true; $("send").disabled = true; $("text").value = ""; $("samples").hidden = true;
-  $("samples").style.display = "none";
-  add("me", text); $("status").textContent = "Thinking…";
-  try {
-    const res = await fetch("/api/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message: text, session_id: session})});
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.");
-    session = data.session_id;
-    document.querySelectorAll(".agent").forEach(a => a.classList.toggle("on", a.dataset.agent === data.agent));
-    add("bot", data.reply, data.agent, data.agent_label);
-    showTrace(data.trace, data.seconds);
-    if (spoken || $("aloud").checked) answer = data;
-  } catch (error) {
-    add("bot", error instanceof TypeError ? "Can't reach the server. Check your connection and try again." : error.message);
-    $("text").value = text;
-  } finally {
-    busy = false; $("send").disabled = false; $("status").textContent = "";
-    if (!spoken) $("text").focus();
-  }
-  if (answer) speak(answer);
-}
-
-$("form").addEventListener("submit", e => { e.preventDefault(); send($("text").value); });
-for (const s of SAMPLES) {
-  const b = document.createElement("button"); b.type = "button"; b.dir = "auto"; b.textContent = s; b.onclick = () => send(s);
-  $("samples").append(b);
-}
-
-// Voice input: record, convert to a small WAV file, and let the server turn it into text.
-const MAX_SECONDS = 25;
-const SILENT = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
-let recorder = null, stopTimer = null;
-
-function micButton(on) {
-  $("mic").setAttribute("aria-pressed", String(on)); $("mic").textContent = on ? "Stop" : "Speak";
-}
-
-async function toWav(blob) {
-  const context = new AudioContext();
-  const sound = await context.decodeAudioData(await blob.arrayBuffer());
-  context.close();
-  const rate = 16000, offline = new OfflineAudioContext(1, Math.ceil(sound.duration * rate), rate);
-  const source = offline.createBufferSource();
-  source.buffer = sound; source.connect(offline.destination); source.start();
-  const samples = (await offline.startRendering()).getChannelData(0);
-  let loudest = 0;
-  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
-  const write = (at, text) => [...text].forEach((c, n) => view.setUint8(at + n, c.charCodeAt(0)));
-  write(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); write(8, "WAVEfmt ");
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  write(36, "data"); view.setUint32(40, samples.length * 2, true);
-  samples.forEach((value, n) => {
-    loudest = Math.max(loudest, Math.abs(value));
-    view.setInt16(44 + n * 2, Math.max(-1, Math.min(1, value)) * 32767, true);
-  });
-  return {wav: view.buffer, seconds: sound.duration, loudest};
-}
-
-async function understand(blob) {
-  $("mic").disabled = true; $("status").textContent = "Turning speech into text…";
-  try {
-    const {wav, seconds, loudest} = await toWav(blob);
-    if (seconds < 0.4) throw new Error("That was too short. Click Speak, talk, then click Stop.");
-    if (loudest < 0.01) throw new Error("The microphone is silent. Check that the right one is selected and not muted.");
-    const res = await fetch("/api/transcribe?lang=" + $("lang").value.slice(0, 2), {method: "POST", headers: {"Content-Type": "audio/wav"}, body: wav});
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "I couldn't process that. Please try again.");
-    if (!data.text) throw new Error("I didn't hear any words. Please try again.");
-    $("status").textContent = "";
-    await send(data.text, true);
-  } catch (error) {
-    $("status").textContent = error.name === "EncodingError" ? "I couldn't read that recording. Please try again." : error instanceof TypeError ? "Can't reach the server. Please try again." : error.message;
-  } finally { $("mic").disabled = false; }
-}
-
-if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-  $("mic").disabled = true; $("status").textContent = "Voice input isn't supported in this browser.";
-} else {
-  $("mic").onclick = async () => {
-    if (recorder) return recorder.stop();
-    if (busy) return;
-    silence();
-    player.src = SILENT; player.play().catch(() => {});  // lets phones play the reply later
-    $("mic").disabled = true;
-    let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
-    catch (error) {
-      $("status").textContent = error.name === "NotAllowedError" ? "The microphone is blocked. Allow it from the icon beside the web address."
-        : error.name === "NotFoundError" ? "No microphone was found." : "The microphone couldn't start. Another app may be using it.";
-      return;
-    } finally { $("mic").disabled = false; }
-    const parts = [];
-    recorder = new MediaRecorder(stream);
-    recorder.ondataavailable = e => parts.push(e.data);
-    recorder.onstop = () => {
-      clearTimeout(stopTimer); stream.getTracks().forEach(t => t.stop());
-      const type = recorder.mimeType; recorder = null; micButton(false);
-      understand(new Blob(parts, {type}));
-    };
-    recorder.start(); micButton(true); $("status").textContent = "Listening… click Stop when you finish.";
-    stopTimer = setTimeout(() => recorder?.stop(), MAX_SECONDS * 1000);
-  };
-}
-
-add("bot", "أهلاً بيك في زيتونة! أقدر أساعدك في الكورسات والأسعار وحجز حصة تجريبية.\nWelcome! Ask me about courses, prices or a free trial class.", "reception", "Reception");
-</script>
+<footer>
+  <form id="form">
+    <button type="button" id="mic" aria-pressed="false"></button>
+    <input id="text" dir="auto" maxlength="500" autocomplete="off">
+    <button id="send" data-word="send"></button>
+  </form>
+  <div class="under">
+    <label><input type="checkbox" id="aloud"> <span data-word="aloud"></span></label>
+    <span data-word="privacy"></span>
+    <span id="status" role="status"></span>
+  </div>
+</footer>
 </body>
 </html>

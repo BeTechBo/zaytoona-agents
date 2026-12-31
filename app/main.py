@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .agents import OpenAICompatibleLLM, Orchestrator, Session
@@ -23,6 +24,9 @@ STATIC = Path(__file__).parent / "static"
 RETRY_DATABASE_AFTER = 60  # seconds
 MAX_AUDIO = 1_000_000  # bytes, about 30 seconds of the audio the page sends
 LANGUAGES = {"ar": "Egyptian Arabic", "en": "English"}
+
+
+# Errors are short codes. The page explains them in English or Arabic.
 
 
 class ChatRequest(BaseModel):
@@ -77,9 +81,9 @@ def check_limits(store, who: str, kind: str = "chat") -> None:
     """Caps on use, so that strangers cannot run up the API bill. Chat, listening and speaking count separately."""
     minute, day = int(time.time() // 60), time.strftime("%Y-%m-%d", time.gmtime())
     if store.count(f"minute:{kind}:{who}:{minute}", 60) > int(os.getenv("MAX_PER_MINUTE", "10")):
-        raise HTTPException(429, "Too many messages. Please wait a minute.")
+        raise HTTPException(429, "too_many")
     if store.count(f"day:{kind}:{day}", 86400) > int(os.getenv("MAX_PER_DAY", "300")):
-        raise HTTPException(429, "The demo has reached today's limit. Please come back tomorrow.")
+        raise HTTPException(429, "daily_limit")
 
 
 def create_app(llm=None, database=None, speech=None) -> FastAPI:
@@ -91,8 +95,10 @@ def create_app(llm=None, database=None, speech=None) -> FastAPI:
     if database is None and os.getenv("DATABASE_URL"):
         database = PostgresStore(os.environ["DATABASE_URL"])
     stores = Stores(database)
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     @app.get("/")
+    @app.get("/ar")  # the page sees the address and switches to Arabic
     def page():
         return FileResponse(STATIC / "index.html")
 
@@ -115,10 +121,10 @@ def create_app(llm=None, database=None, speech=None) -> FastAPI:
     @app.post("/api/chat")
     def chat(body: ChatRequest, request: Request):
         if llm is None:
-            raise HTTPException(503, "The demo has no API key yet. Set LLM_API_KEY and restart.")
+            raise HTTPException(503, "no_key")
         text = body.message.strip()
         if not text:
-            raise HTTPException(422, "Please type a message.")
+            raise HTTPException(422, "empty")
         who = visitor(request)
 
         def begin(store):
@@ -128,7 +134,7 @@ def create_app(llm=None, database=None, speech=None) -> FastAPI:
         try:
             store, (chat_id, saved) = stores.run(begin)
         except ChatBusy as error:
-            raise HTTPException(409, "Still answering your last message. Please wait a moment.") from error
+            raise HTTPException(409, "busy") from error
 
         session = Session.load(chat_id, saved)
         started = time.perf_counter()
@@ -141,7 +147,7 @@ def create_app(llm=None, database=None, speech=None) -> FastAPI:
                 store.close_chat(chat_id, None)
             except Exception:
                 log.exception("Could not unlock the chat")
-            raise HTTPException(502, "The AI service did not answer. Please try again.") from error
+            raise HTTPException(502, "ai_down") from error
         return {
             "session_id": chat_id,
             "seconds": round(time.perf_counter() - started, 2),
@@ -153,21 +159,21 @@ def create_app(llm=None, database=None, speech=None) -> FastAPI:
     async def transcribe(request: Request, lang: str = "ar"):
         """Speech to text. The recording is sent to the AI provider and not saved here."""
         if llm is None:
-            raise HTTPException(503, "The demo has no API key yet. Set LLM_API_KEY and restart.")
+            raise HTTPException(503, "no_key")
         audio = b""
         async for part in request.stream():
             audio += part
             if len(audio) > MAX_AUDIO:
-                raise HTTPException(413, "That recording is too long. Please keep it under 25 seconds.")
+                raise HTTPException(413, "too_long")
         if audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
-            raise HTTPException(422, "The recording could not be read.")
+            raise HTTPException(422, "bad_audio")
         who = visitor(request)
         await run_in_threadpool(stores.run, lambda store: check_limits(store, who, "listen"))
         try:
             text = await run_in_threadpool(llm.transcribe, audio, LANGUAGES.get(lang, LANGUAGES["ar"]))
         except Exception as error:
             log.exception("Transcription failed")
-            raise HTTPException(502, "The AI service could not listen right now. Please type instead.") from error
+            raise HTTPException(502, "cannot_listen") from error
         return {"text": text[:500]}
 
     @app.post("/api/speak")

@@ -1,7 +1,9 @@
 import base64
 import io
 import json
+import re
 import wave
+from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
@@ -10,6 +12,7 @@ from app.main import create_app
 from app.retrieval import KnowledgeBase, normalize
 from app.speech import GeminiSpeech, _wav
 from app.store import PostgresStore
+from app.tools import SCHEMAS
 from evals.run_retrieval import CASES, score
 
 
@@ -174,6 +177,25 @@ def test_speech_request_and_both_audio_formats(monkeypatch):
     assert seen[0][2]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"] == "Charon"
     ready = {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(WAV).decode()}}
     assert _wav({"candidates": [{"content": {"parts": [ready]}}]}) == WAV
+
+
+def test_both_languages_and_their_files_are_served():
+    client = TestClient(create_app(EchoLLM()))
+    for path in ("/", "/ar", "/static/page.js", "/static/words.js", "/static/voice.js", "/static/style.css"):
+        assert client.get(path).status_code == 200
+
+
+def test_every_error_code_and_tool_has_words_in_both_languages():
+    root = Path(__file__).parent.parent / "app"
+    english, arabic = (root / "static" / "words.js").read_text(encoding="utf-8").split("\n  ar: {")
+    codes = set(re.findall(r'HTTPException\(\d+, "(\w+)"\)', (root / "main.py").read_text(encoding="utf-8")))
+    rules = set(re.findall(r'"(\w+)"\s*\)', (root / "tools.py").read_text(encoding="utf-8"))) & {
+        "full", "one_trial", "not_confirmed", "nothing_prepared", "wrong_code"
+    }
+    tools = {name for name in SCHEMAS if not name.startswith("transfer_to_")}
+    assert "too_many" in codes and len(rules) == 5
+    for word in (codes - {"empty"}) | rules | tools:
+        assert f"{word}:" in english and f"{word}:" in arabic, word
 
 
 def test_arabic_spelling_variants_match():

@@ -169,11 +169,11 @@ class Orchestrator:
 
     def _finish(self, session: Session, answer: str, trace: list[dict]) -> dict:
         session.history = _trim(session.history)
-        return {"reply": answer, "agent": session.agent, "agent_label": AGENTS[session.agent].label, "trace": trace}
+        return {"reply": answer, "agent": session.agent, "trace": trace}
 
     def _call_tool(self, session: Session, speaker: str, call: dict, trace: list[dict]) -> dict:
         name = call["function"]["name"]
-        step = {"agent": speaker, "agent_label": AGENTS[speaker].label, "tool": name}
+        step = {"agent": speaker, "tool": name}
         trace.append(step)
         try:
             args = json.loads(call["function"].get("arguments") or "{}")
@@ -188,23 +188,23 @@ class Orchestrator:
                 result = getattr(self.center, name)(session, **args)
         except (ToolError, TypeError, AttributeError, json.JSONDecodeError) as error:
             detail = str(error) if isinstance(error, ToolError) else "Invalid arguments. Check the tool description."
-            step.update(ok=False, detail=detail)
+            step.update(ok=False, code=getattr(error, "code", "invalid"))
             return {"error": detail}
-        step.update(ok=True, detail=_describe(name, args, result))
+        step.update(ok=True, facts=_facts(name, args, result))
         return result
 
 
-def _describe(name: str, args: dict, result: dict) -> str:
-    """One short line for the on-screen trace."""
+def _facts(name: str, args: dict, result: dict) -> dict:
+    """What happened, as data. The page turns it into a sentence in the visitor's language."""
     if name.startswith("transfer_to_"):
-        return str(args.get("reason", ""))
+        return {"to": name.removeprefix("transfer_to_")}
     if name == "search_knowledge":
-        found = ", ".join(r["source"] for r in result["results"]) or "nothing"
-        return f"Found {found} for “{args['query']}”"
+        found = [{"en": r["title"], "ar": r["title_ar"]} for r in result["results"]]
+        return {"query": args["query"], "found": found}
     if name == "find_classes":
-        return f"{args['course']}: {len(result['classes'])} classes"
+        return {"count": len(result["classes"])}
     if name == "prepare_trial":
-        return f"{args['class_id']}, waiting for the customer's yes"
+        return {key: result["details"][key] for key in ("first_name", "name", "name_ar", "day", "time")}
     if name in ("confirm_trial", "cancel_trial"):
-        return f"{result['status']} {result['code']}"
-    return str(args.get("reason", ""))
+        return {"code": result["code"]}
+    return {}

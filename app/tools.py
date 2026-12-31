@@ -8,7 +8,11 @@ COURSES = ["general-english", "ielts", "python-teens", "kids-coding", "excel"]
 
 
 class ToolError(Exception):
-    """A problem the agent should explain to the customer."""
+    """A problem the agent should explain to the customer. The page shows its own text for each code."""
+
+    def __init__(self, message: str, code: str = "invalid"):
+        super().__init__(message)
+        self.code = code
 
 
 @cache
@@ -28,7 +32,7 @@ class Center:
         hits = knowledge_base().search(query)
         if not hits:
             return {"results": [], "note": "Nothing found. Say you don't know and offer a human."}
-        return {"results": [{"source": h["id"], "text_en": h["text_en"], "text_ar": h["text_ar"]} for h in hits]}
+        return {"results": [{"title": h["title_en"], "title_ar": h["title_ar"], "text_en": h["text_en"], "text_ar": h["text_ar"]} for h in hits]}
 
     def find_classes(self, session, course: str) -> dict:
         if course not in COURSES:
@@ -48,29 +52,31 @@ class Center:
         if not chosen:
             raise ToolError("That class does not exist. Use find_classes first.")
         if self.store.free_seats(class_id) < 1:
-            raise ToolError("That class is full. Offer another one.")
-        details = {k: chosen[k] for k in ("class_id", "name", "branch", "day", "time")}
+            raise ToolError("That class is full. Offer another one.", "full")
+        details = {k: chosen[k] for k in ("class_id", "name", "name_ar", "branch", "day", "time")}
         session.pending = {"turn": session.turn, "first_name": first_name, **details}
         return {"status": "needs_confirmation", "details": session.pending}
 
     def confirm_trial(self, session) -> dict:
         pending = session.pending
         if not pending:
-            raise ToolError("Nothing is waiting for confirmation. Use prepare_trial first.")
+            raise ToolError("Nothing is waiting for confirmation. Use prepare_trial first.", "nothing_prepared")
         if session.turn <= pending["turn"]:
-            raise ToolError("The customer has not replied yet. Show the details and ask them to confirm.")
+            raise ToolError(
+                "The customer has not replied yet. Show the details and ask them to confirm.", "not_confirmed"
+            )
         if self.store.booking_code(session.chat_id):
-            raise ToolError("This customer already has a trial. Only one free trial is allowed.")
+            raise ToolError("This customer already has a trial. Only one free trial is allowed.", "one_trial")
         code = self.store.book(session.chat_id, pending["class_id"], pending["first_name"])
         session.pending = None
         if code is None:
-            raise ToolError("The last seat was just taken. Offer another class.")
+            raise ToolError("The last seat was just taken. Offer another class.", "full")
         return {"status": "booked", "code": code, "details": pending}
 
     def cancel_trial(self, session, code: str) -> dict:
         code = code.strip().upper()
         if not self.store.cancel(session.chat_id, code):
-            raise ToolError("No booking with that code was made in this chat.")
+            raise ToolError("No booking with that code was made in this chat.", "wrong_code")
         return {"status": "cancelled", "code": code}
 
     def ask_human(self, session, reason: str) -> dict:

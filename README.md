@@ -31,6 +31,7 @@ A handoff is a tool call. When an agent calls `transfer_to_registration`, the ne
 - **The last seat goes to one person.** Bookings for the same class take turns inside a database transaction. A test sends 20 confirmations for one seat at the same moment, ten times.
 - **Built for serverless.** Every message may reach a different copy of the app, so chats, bookings and limits are kept in PostgreSQL. If the database can't be reached, the app uses its own memory for a minute and then tries again.
 - **Each agent has its own voice.** Speak to the page and it answers aloud, so you can hear a handoff. The speech address accepts only text that our agents wrote, so nobody can use it for anything else.
+- **Two real versions of the page.** `/` is in English and `/ar` is in Egyptian Arabic, laid out from right to left. The server sends facts and short codes, and `app/static/words.js` turns them into sentences, so errors and agents' steps are translated too.
 - **Little personal data.** The agents ask only for a first name. Chats and bookings are deleted after 24 hours of inactivity, and visitor addresses are scrambled before they are counted.
 - **No agent framework.** The loop is short enough to read in one sitting: see `app/agents.py`.
 - **Simple search first.** The knowledge base is small, so search matches short letter sequences, in plain Python, and needs no embedding model. Matching whole words, and combining the two, did no better on the test questions.
