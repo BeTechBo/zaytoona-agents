@@ -1,0 +1,11 @@
+[
+  {"class_id": "GE1", "course": "general-english", "name": "General English, level 1", "branch": "Garden", "day": "Sunday", "time": "18:00", "seats": 3},
+  {"class_id": "GE2", "course": "general-english", "name": "General English, level 3", "branch": "River", "day": "Monday", "time": "19:00", "seats": 0},
+  {"class_id": "GE3", "course": "general-english", "name": "General English, level 1", "branch": "Online", "day": "Tuesday", "time": "20:00", "seats": 5},
+  {"class_id": "IE1", "course": "ielts", "name": "IELTS preparation", "branch": "River", "day": "Saturday", "time": "17:00", "seats": 2},
+  {"class_id": "IE2", "course": "ielts", "name": "IELTS preparation", "branch": "Online", "day": "Wednesday", "time": "19:30", "seats": 4},
+  {"class_id": "PY1", "course": "python-teens", "name": "Python for teens", "branch": "Garden", "day": "Saturday", "time": "12:00", "seats": 4},
+  {"class_id": "PY2", "course": "python-teens", "name": "Python for teens", "branch": "River", "day": "Thursday", "time": "17:00", "seats": 1},
+  {"class_id": "KC1", "course": "kids-coding", "name": "Kids coding with blocks", "branch": "Garden", "day": "Saturday", "time": "10:30", "seats": 3},
+  {"class_id": "EX1", "course": "excel", "name": "Excel for work", "branch": "River", "day": "Monday", "time": "18:30", "seats": 6}
+]
